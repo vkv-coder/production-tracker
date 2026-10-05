@@ -231,7 +231,8 @@ if (session) {
 }
 
 async function loadCompanyName() {
-    const { data } = await supabaseClient.from('pr_companies').select('company_name').eq('id', session.companyId).maybeSingle();
+    const { data, error } = await supabaseClient.from('pr_companies').select('company_name').eq('id', session.companyId).maybeSingle();
+    if (error) { console.error('loadCompanyName failed:', error.message); return; }
     if (data) document.getElementById('companyNameHeader').textContent = data.company_name + ' - Production Tracker';
 }
 
@@ -278,10 +279,16 @@ async function loadToday() {
     const today = todayStr(0);
     loadTodayPainting();
 
-    const { data: fabRows } = await supabaseClient
+    const { data: fabRows, error: fabError } = await supabaseClient
         .from('pr_fab_tracking')
         .select('id, planned_start, planned_end, actual_start, actual_end, inspection_status, job_id, pr_jobs(job_no, company_id, pr_units(unit_name)), pr_fab_steps_master(step_name, step_order)')
         .or('inspection_status.neq.Accept,actual_end.is.null');
+
+    if (fabError) {
+        console.error('loadToday failed:', fabError.message);
+        container.innerHTML = '<p class="pr-empty" style="color:#a00;">Could not load today\'s fabrication steps (' + fabError.message + '). Please retry.</p>';
+        return;
+    }
 
     const relevant = (fabRows || []).filter(r => {
         if (!r.pr_jobs || r.pr_jobs.company_id !== session.companyId) return false;
@@ -343,10 +350,16 @@ async function loadTodayPainting() {
     container.innerHTML = '<p class="pr-empty">Loading...</p>';
     const today = todayStr(0);
 
-    const { data: paintRows } = await supabaseClient
+    const { data: paintRows, error: paintError } = await supabaseClient
         .from('pr_paint_tracking')
         .select('id, start_date, start_time, stop_date, stop_time, job_id, pr_jobs(job_no, company_id, pr_units(unit_name)), pr_paint_items_master(item_name), pr_paint_process_master(process_name)')
         .eq('start_date', today);
+
+    if (paintError) {
+        console.error('loadTodayPainting failed:', paintError.message);
+        container.innerHTML = '<p class="pr-empty" style="color:#a00;">Could not load today\'s painting processes (' + paintError.message + '). Please retry.</p>';
+        return;
+    }
 
     const relevant = (paintRows || []).filter(r => r.pr_jobs && r.pr_jobs.company_id === session.companyId);
 
