@@ -534,12 +534,16 @@ async function loadSummary() {
     const container = document.getElementById('summaryList');
     container.innerHTML = '<p class="pr-empty">Loading...</p>';
 
-    const { data: jobs } = await supabaseClient
+    const { data: jobs, error } = await supabaseClient
         .from('pr_jobs')
         .select('id, job_no, customer_name, status, pr_units(unit_name)')
         .eq('company_id', session.companyId)
         .order('created_at', { ascending: false });
 
+    if (error) {
+        container.innerHTML = '<p class="pr-empty">Could not load jobs - please try again.</p>';
+        return;
+    }
     if (!jobs || jobs.length === 0) {
         container.innerHTML = '<p class="pr-empty">No jobs yet. Tap + to add one.</p>';
         return;
@@ -624,8 +628,12 @@ async function loadJobStatus() {
     let query = supabaseClient.from('pr_jobs').select('id, job_no, customer_name, status, pr_units(unit_name)').eq('company_id', session.companyId);
     if (filter !== 'all') query = query.eq('status', filter);
 
-    const { data } = await query.order('created_at', { ascending: false });
+    const { data, error } = await query.order('created_at', { ascending: false });
 
+    if (error) {
+        container.innerHTML = '<p class="pr-empty">Could not load jobs - please try again.</p>';
+        return;
+    }
     if (!data || data.length === 0) {
         container.innerHTML = '<p class="pr-empty">No jobs found.</p>';
         return;
