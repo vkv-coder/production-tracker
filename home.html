@@ -408,11 +408,17 @@ async function loadTomorrow() {
     container.innerHTML = '<p class="pr-empty">Loading...</p>';
     const tomorrow = todayStr(1);
 
-    const { data: fabRows } = await supabaseClient
+    const { data: fabRows, error: fabError } = await supabaseClient
         .from('pr_fab_tracking')
         .select('id, planned_start, planned_end, job_id, pr_jobs(job_no, company_id, pr_units(unit_name)), pr_fab_steps_master(step_name)')
         .or('planned_start.eq.' + tomorrow + ',planned_end.eq.' + tomorrow)
         .is('actual_end', null);
+
+    if (fabError) {
+        console.error('loadTomorrow failed:', fabError.message);
+        container.innerHTML = '<p class="pr-empty" style="color:#a00;">Could not load tomorrow\'s schedule (' + fabError.message + '). Please retry.</p>';
+        return;
+    }
 
     const relevant = (fabRows || []).filter(r => r.pr_jobs && r.pr_jobs.company_id === session.companyId);
 
@@ -440,10 +446,16 @@ async function loadWeek() {
     const today = todayStr(0);
     const weekEnd = todayStr(6);
 
-    const { data: fabRows } = await supabaseClient
+    const { data: fabRows, error: fabError } = await supabaseClient
         .from('pr_fab_tracking')
         .select('id, planned_start, planned_end, actual_start, actual_end, job_id, pr_jobs(job_no, company_id, pr_units(unit_name)), pr_fab_steps_master(step_name, step_order)')
         .is('actual_end', null);
+
+    if (fabError) {
+        console.error('loadWeek failed:', fabError.message);
+        container.innerHTML = '<p class="pr-empty" style="color:#a00;">Could not load this week\'s schedule (' + fabError.message + '). Please retry.</p>';
+        return;
+    }
 
     const relevant = (fabRows || []).filter(r => r.pr_jobs && r.pr_jobs.company_id === session.companyId);
 
@@ -664,13 +676,17 @@ async function loadWorkerBoard() {
     const container = document.getElementById('workersList');
     container.innerHTML = '<p class="pr-empty">Loading...</p>';
 
-    const { data: workers } = await supabaseClient
+    const { data: workers, error: workersError } = await supabaseClient
         .from('pr_workers')
         .select('id, worker_name, category')
         .eq('company_id', session.companyId)
         .eq('is_active', true)
         .order('worker_name');
 
+    if (workersError) {
+        container.innerHTML = '<p class="pr-empty">Could not load workers - please try again.</p>';
+        return;
+    }
     if (!workers || workers.length === 0) {
         container.innerHTML = '<p class="pr-empty">No workers added yet. Add from Admin panel.</p>';
         return;
@@ -1933,15 +1949,18 @@ function computeFabStatus(row) {
 // Shared by both the on-screen view and the Excel export, so filtering
 // on-screen and the downloaded file always reflect the exact same query.
 async function fetchJobTrackerRows() {
-    const { data: jobs } = await supabaseClient.from('pr_jobs').select('id, job_no, customer_name, status').eq('company_id', session.companyId);
+    const { data: jobs, error: jobsError } = await supabaseClient.from('pr_jobs').select('id, job_no, customer_name, status').eq('company_id', session.companyId);
+    if (jobsError) throw new Error(jobsError.message);
     const jobMap = {};
     (jobs || []).forEach(j => { jobMap[j.id] = j; });
     const jobIds = Object.keys(jobMap);
 
-    const [{ data: fabRows }, { data: paintRows }] = await Promise.all([
+    const [{ data: fabRows, error: fabError }, { data: paintRows, error: paintError }] = await Promise.all([
         jobIds.length ? supabaseClient.from('pr_fab_tracking').select('job_id, planned_start, planned_end, actual_start, actual_end, start_delay_reason, end_delay_reason, pr_fab_steps_master(step_name, step_order)').in('job_id', jobIds) : Promise.resolve({ data: [] }),
         jobIds.length ? supabaseClient.from('pr_paint_tracking').select('job_id, start_date, stop_date, remarks, pr_paint_process_master(process_name, process_order), pr_paint_items_master(item_name)').in('job_id', jobIds) : Promise.resolve({ data: [] })
     ]);
+    if (fabError) throw new Error(fabError.message);
+    if (paintError) throw new Error(paintError.message);
 
     const rows = [];
     (fabRows || []).forEach(r => {
@@ -2010,7 +2029,12 @@ const JOB_TRACKER_COLS = [
 async function loadJobTrackerView() {
     const container = document.getElementById('jobTrackerView');
     container.innerHTML = '<p class="pr-empty">Loading...</p>';
-    jobTrackerRows = await fetchJobTrackerRows();
+    try {
+        jobTrackerRows = await fetchJobTrackerRows();
+    } catch (e) {
+        container.innerHTML = '<p class="pr-empty">⚠️ Could not load: ' + e.message + '</p>';
+        return;
+    }
     jobTrackerFilters = {};
     renderJobTrackerTable();
 }
@@ -2233,7 +2257,8 @@ async function loadFormatActivity() {
     const container = document.getElementById('formatActivityList');
     container.innerHTML = '<p class="pr-empty">Loading...</p>';
 
-    const { data: formats } = await supabaseClient.from('pr_inspection_formats_master').select('id, code, name').eq('company_id', session.companyId).eq('is_active', true).order('code');
+    const { data: formats, error: formatsError } = await supabaseClient.from('pr_inspection_formats_master').select('id, code, name').eq('company_id', session.companyId).eq('is_active', true).order('code');
+    if (formatsError) { container.innerHTML = '<p class="pr-empty">⚠️ Could not load: ' + formatsError.message + '</p>'; return; }
     if (!formats || formats.length === 0) { container.innerHTML = '<p class="pr-empty">No formats found.</p>'; return; }
 
     container.innerHTML = '<table class="pr-table"><tr><th>Code</th><th>Name</th><th>Latest Job</th><th>Step</th><th>Edited By</th><th>Edited At</th><th>Last Filled Row</th></tr></table>';

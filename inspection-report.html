@@ -136,7 +136,11 @@ async function init() {
     const { data: job } = await supabaseClient.from('pr_jobs').select('job_no').eq('id', jobId).maybeSingle();
     jobRecord = job;
 
-    const { data: rpt } = await supabaseClient.from('pr_inspection_reports').select('*, pr_inspection_formats_master(code, name)').eq('id', reportId).maybeSingle();
+    const { data: rpt, error: rptError } = await supabaseClient.from('pr_inspection_reports').select('*, pr_inspection_formats_master(code, name)').eq('id', reportId).maybeSingle();
+    if (rptError) {
+        document.getElementById('reportCard').innerHTML = '<p class="pr-empty">⚠️ Could not load report: ' + rptError.message + '</p>';
+        return;
+    }
     if (!rpt) {
         document.getElementById('reportCard').innerHTML = '<p class="pr-empty">Report not found.</p>';
         return;
@@ -158,7 +162,11 @@ async function init() {
 // already used for job formats in job-detail.html/new-job.html), rather than
 // pre-created when the format is set up in Admin.
 async function initIsoMode() {
-    const { data: fmt } = await supabaseClient.from('pr_inspection_formats_master').select('id, code, name, template_file_path, template_file_name').eq('id', isoFormatId).maybeSingle();
+    const { data: fmt, error: fmtError } = await supabaseClient.from('pr_inspection_formats_master').select('id, code, name, template_file_path, template_file_name').eq('id', isoFormatId).maybeSingle();
+    if (fmtError) {
+        document.getElementById('reportCard').innerHTML = '<p class="pr-empty">⚠️ Could not load format: ' + fmtError.message + '</p>';
+        return;
+    }
     if (!fmt) {
         document.getElementById('reportCard').innerHTML = '<p class="pr-empty">Format not found.</p>';
         return;

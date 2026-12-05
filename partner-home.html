@@ -62,10 +62,15 @@ async function loadIsoFormats() {
     const container = document.getElementById('isoList');
     container.innerHTML = '<p class="pr-empty">Loading...</p>';
 
-    const { data: assignments } = await supabaseClient
+    const { data: assignments, error } = await supabaseClient
         .from('pr_iso_format_assignments')
         .select('pr_inspection_formats_master(id, code, name, is_active)')
         .eq('inspector_id', session.userId);
+
+    if (error) {
+        container.innerHTML = '<p class="pr-empty" style="color:#a00;">Could not load your ISO formats. Please retry.</p>';
+        return;
+    }
 
     const formats = (assignments || []).map(a => a.pr_inspection_formats_master).filter(f => f && f.is_active);
     if (formats.length === 0) {
@@ -91,7 +96,7 @@ async function loadAssignedSteps() {
     container.innerHTML = '<p class="pr-empty">Loading...</p>';
     tabsContainer.innerHTML = '';
 
-    const [{ data: fabAssignments }, { data: paintAssignments }, { data: supervisorJobs }] = await Promise.all([
+    const [{ data: fabAssignments, error: fabErr }, { data: paintAssignments, error: paintErr }, { data: supervisorJobs, error: supErr }] = await Promise.all([
         supabaseClient
             .from('pr_fab_tracking_inspectors')
             .select('pr_fab_tracking(id, job_id, planned_start, planned_end, actual_start, actual_end, start_delay_reason, end_delay_reason, pr_jobs(job_no, customer_name, status), pr_fab_steps_master(step_name, step_order))')
@@ -105,6 +110,11 @@ async function loadAssignedSteps() {
             .select('id, job_no, customer_name, status')
             .eq('supervisor_inspector_id', session.userId)
     ]);
+
+    if (fabErr || paintErr || supErr) {
+        container.innerHTML = '<p class="pr-empty" style="color:#a00;">Could not load your assigned steps. Please retry.</p>';
+        return;
+    }
 
     // Supervisor: pull in EVERY process of their supervised jobs, not just
     // steps they're personally assigned to - computed first so items built

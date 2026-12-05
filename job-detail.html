@@ -322,11 +322,15 @@ async function loadFabTable() {
     const container = document.getElementById('fabTable');
     container.innerHTML = '<p class="pr-empty">Loading...</p>';
 
-    const { data } = await supabaseClient
+    const { data, error } = await supabaseClient
         .from('pr_fab_tracking')
         .select('id, planned_start, planned_end, actual_start, actual_end, inspection_status, inspection_date, start_delay_reason, end_delay_reason, pr_fab_steps_master(step_name, step_order)')
         .eq('job_id', jobId);
 
+    if (error) {
+        container.innerHTML = '<p class="pr-empty" style="color:#a00;">Could not load fabrication steps (' + error.message + '). Please retry.</p>';
+        return;
+    }
     if (!data || data.length === 0) {
         container.innerHTML = '<p class="pr-empty">No fabrication steps found for this job.</p>';
         return;
@@ -587,12 +591,16 @@ async function loadPaintTable() {
     const container = document.getElementById('paintTable');
     container.innerHTML = '<p class="pr-empty">Loading...</p>';
 
-    const { data } = await supabaseClient
+    const { data, error } = await supabaseClient
         .from('pr_paint_tracking')
         .select('id, start_date, start_time, stop_date, stop_time, remarks, process_id, pr_paint_process_master(process_name, process_order)')
         .eq('job_id', jobId)
         .eq('paint_item_id', currentPaintItemId);
 
+    if (error) {
+        container.innerHTML = '<p class="pr-empty" style="color:#a00;">Could not load painting processes (' + error.message + '). Please retry.</p>';
+        return;
+    }
     if (!data || data.length === 0) {
         container.innerHTML = '<p class="pr-empty">No painting processes found for this item.</p>';
         return;
